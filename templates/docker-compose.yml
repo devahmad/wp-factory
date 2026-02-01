@@ -1,0 +1,54 @@
+
+services:
+  db:
+    container_name: db_${PROJECT_NAME}
+    image: ${DB_IMAGE_TAG}
+    platform: linux/x86_64
+    command: --default-authentication-plugin=mysql_native_password
+    volumes:
+      - db_data:/var/lib/mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASS}
+    networks:
+      - web_proxy
+  wordpress:
+    depends_on:
+      - db
+    build:
+      context: ../../docker
+      args:
+        PHP_VERSION: ${PHP_VERSION}
+        IONCUBE_ARCH: ${IONCUBE_ARCH}
+        EXTRA_EXTENSIONS: ${EXTRA_EXTENSIONS}
+    restart: always
+    environment:
+      WORDPRESS_DB_HOST: db_${PROJECT_NAME}
+      WORDPRESS_DB_USER: ${DB_USER}
+      WORDPRESS_DB_PASSWORD: ${DB_PASS}
+      WORDPRESS_DB_NAME: ${DB_NAME}
+      WORDPRESS_CONFIG_EXTRA: ${WORDPRESS_CONFIG_EXTRA}
+    extra_hosts:
+      - "${DOMAIN_NAME}:host-gateway"
+    volumes:
+      - ./public_html:/var/www/html
+    networks:
+      - web_proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.${PROJECT_NAME}.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.${PROJECT_NAME}.entrypoints=web"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+      - "traefik.http.routers.${PROJECT_NAME}.middlewares=redirect-to-https"
+      - "traefik.http.routers.${PROJECT_NAME}-secure.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.${PROJECT_NAME}-secure.entrypoints=websecure"
+      __SSL_LABEL__
+      - "traefik.http.services.${PROJECT_NAME}.loadbalancer.server.port=80"
+volumes:
+  db_data:
+networks:
+  web_proxy:
+    external: true
